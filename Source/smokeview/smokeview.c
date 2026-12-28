@@ -117,12 +117,10 @@ void SetViewPoint(int option){
   int rotation_type_save;
   int projection_type_save;
 
-  in_external=0;
   switch(option){
   case RESTORE_EXTERIOR_VIEW_ZOOM:
     break;
   case RESTORE_EXTERIOR_VIEW:
-    in_external=1;
     rotation_type_save = camera_current->rotation_type;
     projection_type_save = camera_current->projection_type;
     CopyCamera(camera_current,camera_external);
@@ -213,15 +211,6 @@ void DisplayVersionInfo(char *progname, common_opts *opts){
   }
   FREEMEMORY(caseini_filename);
   FREEMEMORY(smokeview_scratchdir);
-
-  char *globalini_filename = GetSmokeviewIniPath();
-  if(globalini_filename != NULL){
-    PRINTF("Smokeview ini    : %s\n", globalini_filename);
-  }
-  else{
-    PRINTF("Smokeview ini    : not found\n");
-  }
-  FREEMEMORY(globalini_filename);
 
   if(smv_filename != NULL || opts->show_version == 0){
     if(strlen(fullini_filename) > 0){

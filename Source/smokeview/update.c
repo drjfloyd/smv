@@ -10,7 +10,6 @@
 #include GLUT_H
 
 #include "smokeviewvars.h"
-#include "compress.h"
 #include "IOscript.h"
 #include "glui_smoke.h"
 #include "glui_motion.h"
@@ -70,14 +69,12 @@ void UpdateFrameNumber(int changetime){
           patchi->geom_nval_static  = patchi->geom_nstatics[patchi->geom_itime];
           patchi->geom_nval_dynamic = patchi->geom_ndynamics[patchi->geom_itime];
           sd->itime                 = patchi->geom_timeslist[iglobal_times];
-          slice_time                = sd->itime;
         }
         else{
           if(sd->timeslist == NULL)continue;
           sd->itime = sd->timeslist[iglobal_times];
 
           assert(sd->times_map == NULL || sd->times_map[sd->itime] == 1);
-          slice_time = sd->itime;
         }
       }
       for(i = 0; i < global_scase.npatchinfo; i++){
@@ -121,7 +118,6 @@ void UpdateFrameNumber(int changetime){
         }
         patchi->geom_nval_static  = patchi->geom_nstatics[patchi->geom_itime];
         patchi->geom_nval_dynamic = patchi->geom_ndynamics[patchi->geom_itime];
-        if(patchi->is_compressed==1)UncompressBoundaryDataGEOM(patchi, patchi->geom_itime);
       }
       for(i=0; i<global_scase.meshescoll.nmeshes; i++){
         patchdata *patchi;
@@ -132,14 +128,8 @@ void UpdateFrameNumber(int changetime){
         patchi=global_scase.patchinfo + meshi->patchfilenum;
         if(patchi->structured == NO||meshi->patch_times==NULL||meshi->patch_timeslist==NULL)continue;
         meshi->patch_itime=meshi->patch_timeslist[iglobal_times];
-        if(patchi->compression_type==UNCOMPRESSED){
-
-          meshi->patchval_iframe  = meshi->patchval  + meshi->patch_itime*meshi->npatchsize;
-          meshi->cpatchval_iframe = meshi->cpatchval + meshi->patch_itime * meshi->npatchsize;
-        }
-        else{
-          UncompressBoundaryDataBNDF(meshi, meshi->patch_itime);
-        }
+        meshi->patchval_iframe  = meshi->patchval  + meshi->patch_itime*meshi->npatchsize;
+        meshi->cpatchval_iframe = meshi->cpatchval + meshi->patch_itime * meshi->npatchsize;
       }
     }
     if(showiso==1){
@@ -238,8 +228,6 @@ void UpdateFileLoad(void){
   }
   npart5loaded = 0;
   npartloaded = 0;
-  npart5vis = 0;
-  npartvis = 0;
   for(i = 0; i<global_scase.npartinfo; i++){
     partdata *parti;
 
@@ -247,10 +235,6 @@ void UpdateFileLoad(void){
     if(parti->loaded==1){
       npartloaded++;
       npart5loaded++;
-      if(parti->display==1){
-        npartvis++;
-        npart5vis++;
-      }
     }
   }
 
@@ -1692,41 +1676,6 @@ void UpdateIsoIni(void){
 #define END_SHOW_UPDATE(var)
 #endif
 
-/* ------------------ SetupAutoSmoke ------------------------ */
-
-void SetupAutoSmoke(void){
-  int i;
-
-  for(i = 0; i < global_scase.smoke3dcoll.nsmoke3dinfo; i++){
-    smoke3ddata *smoke3di;
-
-    smoke3di = global_scase.smoke3dcoll.smoke3dinfo + i;
-    smoke3di->autoload = 0;
-    if(smoke3di->type == CO2_index && loadfiles_commandline[LOAD_3DCO2] == 1){
-      smoke3di->autoload = 1;
-      continue;
-    }
-    if(smoke3di->type == HRRPUV_index && loadfiles_commandline[LOAD_3DHRRPUV] == 1){
-      smoke3di->autoload = 1;
-      continue;
-    }
-    if(smoke3di->type == SOOT_index && loadfiles_commandline[LOAD_3DSOOT] == 1){
-      smoke3di->autoload = 1;
-      continue;
-    }
-    if(smoke3di->type == TEMP_index && loadfiles_commandline[LOAD_3DTEMP] == 1){
-      smoke3di->autoload = 1;
-      continue;
-    }
-  }
-  for(i = 0; i < global_scase.smoke3dcoll.nsmoke3dinfo; i++){
-    smoke3ddata *smoke3di;
-
-    smoke3di = global_scase.smoke3dcoll.smoke3dinfo + i;
-    if(smoke3di->autoload == 1)printf("loaded: %i\n", i);
-  }
-}
-
 /* ------------------ UpdateShowScene ------------------------ */
 
 void UpdateShowScene(void){
@@ -1878,17 +1827,6 @@ void UpdateShowScene(void){
     GLUIUpdatePlotLabel();
     END_SHOW_UPDATE(update_plot_label);
   }
-  if(open_movie_dialog==1){
-    SHOW_UPDATE(open_movie_dialog);
-    open_movie_dialog = 0;
-    if(have_slurm==1&&nmovie_queues>0){
-      GLUIShowMotion(DIALOG_MOVIE_BATCH);
-    }
-    else{
-      GLUIShowMotion(DIALOG_MOVIE);
-    }
-    END_SHOW_UPDATE(open_movie_dialog);
-  }
   if(terrain_update_normals==1&&global_scase.ngeominfo>0){
     SHOW_UPDATE(terrain_update_normals);
     terrain_update_normals = 0;
@@ -1978,13 +1916,6 @@ void UpdateShowScene(void){
     restart_time = 0;
     ResetItimes0();
     END_SHOW_UPDATE(restart_time);
-  }
-  if(loadfiles_commandline[0] == 1){
-    loadfiles_commandline[0] = 0;
-    loadfiles_at_startup     = 0;
-    update_load_files        = 0;
-    SetupAutoSmoke();
-    LoadFiles();
   }
   if(loadfiles_at_startup==1&&update_load_files == 1){
     SHOW_UPDATE(update_load_files);
@@ -2139,8 +2070,6 @@ int GetColorbarState(void){
   // if colorbars are hidden then research mode needs to be off
   visColorbarVertical = 0;
   visColorbarHorizontal = 0;
-  visColorbarVertical_save = 0;
-  visColorbarHorizontal_save = 0;
   return COLORBAR_HIDDEN;
 }
 
@@ -2634,7 +2563,6 @@ void UpdateDisplay(void){
     INIT_PRINT_TIMER(timer_update_menus);
     if(opengl_finalized==1)glutDetachMenu(GLUT_RIGHT_BUTTON);
     attachmenu_status = 0;
-    ThreadLock(checkfiles_threads);
 #ifdef pp_GLUT_DEBUG
     printf("\n***before menu setup\n");
 #endif
@@ -2642,7 +2570,6 @@ void UpdateDisplay(void){
 #ifdef pp_GLUT_DEBUG
     printf("***after menu setup\n\n");
 #endif
-    ThreadUnlock(checkfiles_threads);
     if(opengl_finalized==1)glutAttachMenu(GLUT_RIGHT_BUTTON);
     attachmenu_status = 1;
     updatemenu = 0;

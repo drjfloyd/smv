@@ -154,13 +154,6 @@ char *CasePathFfmpegCommand(smv_case *scase){
 #endif
 }
 
-/* ------------------ CasePathSmvZip ------------------------ */
-
-// char *smvzip_filename;
-char *CasePathSmvZip(smv_case *scase){
-  return SetupPath(NULL, scase->fdsprefix, ".smvzip");
-}
-
 /* ------------------ CasePathSliceInfo ------------------------ */
 
 // char *sliceinfo_filename;
@@ -174,15 +167,6 @@ char *CasePathSliceInfo(smv_case *scase){
 char *CasePathDeviceInfo(smv_case *scase){
   return SetupPath(NULL, scase->fdsprefix, "_device.info");
 }
-#ifdef pp_SMOKE3D_FORCE
-
-/* ------------------ CasePathSmoke3d ------------------------ */
-
-// char *smoke3d_filename;
-char *CasePathSmoke3d(smv_case *scase){
-  return SetupPath(NULL, scase->fdsprefix, ".s3d_dummy");
-}
-#endif
 
 /* ------------------ CasePathIso ------------------------ */
 

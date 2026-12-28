@@ -544,7 +544,6 @@ void UpdateBoundInfo(void){
 
       sbi = slicebounds + nslicebounds;
       sbi->shortlabel=slicei->label.shortlabel;
-      if(strcmp(sbi->shortlabel, "TEMP")==0)slicebounds_temp = sbi;
       sbi->dlg_setvalmin=PERCENTILE_MIN;
       sbi->dlg_setvalmax=PERCENTILE_MAX;
       sbi->dlg_valmin=1.0;
@@ -999,9 +998,6 @@ void UpdateSmoke3DTypes(void){
     smoke3dtypedata *typen;
 
     smoke3di = global_scase.smoke3dcoll.smoke3dinfo+i;
-#ifdef pp_SMOKE3D_FORCE
-    if(smoke3di->dummy == 1)continue;
-#endif
     labeli = smoke3di->label.shortlabel;
     doit = 1;
     for(j = 0; j<i; j++){
@@ -1009,9 +1005,6 @@ void UpdateSmoke3DTypes(void){
       char *labelj;
 
       smoke3dj = global_scase.smoke3dcoll.smoke3dinfo+j;
-#ifdef pp_SMOKE3D_FORCE
-      if(smoke3dj->dummy == 1)continue;
-#endif
       labelj = smoke3dj->label.shortlabel;
       if(strcmp(labeli, labelj)==0){
         doit = 0;
@@ -1040,9 +1033,6 @@ void UpdateSmoke3DTypes(void){
     smokestatedata *smokestate=NULL;
 
     smoke3di = global_scase.smoke3dcoll.smoke3dinfo+i;
-#ifdef pp_SMOKE3D_FORCE
-    if(smoke3di->dummy == 1)continue;
-#endif
     smoke3di->type = GetSmoke3DType(&global_scase, smoke3di->label.shortlabel);
 
     if(global_scase.smoke3dcoll.nsmoke3dtypes>0){
@@ -1682,18 +1672,7 @@ void InitCellMeshInfo(void){
   float *xyzminmax, *dxyz;
   float *x, *y, *z;
   meshdata **cellmeshes, *mesh0;
-  if(cellmeshinfo!=NULL){
-    nxyz = cellmeshinfo->nxyz;
-    ntotal = nxyz[0]*nxyz[1]*nxyz[2];
-    for(i=0; i<ntotal; i++){
-      if(cellmeshinfo->cellmeshes[i] == NULL){
-        is_convex = 0;
-        return;
-      }
-    }
-    is_convex = 1;
-    return;
-  }
+  if(cellmeshinfo!=NULL)return;
 
   NewMemory((void **)&cellmeshinfo, sizeof(cellmeshdata));
   xyzminmax = cellmeshinfo->xyzminmax;
@@ -1777,14 +1756,6 @@ void InitCellMeshInfo(void){
       }
     }
   }
-  for(i=0; i<ntotal; i++){
-    if(cellmeshinfo->cellmeshes[i] == NULL){
-      is_convex = 0;
-      return;
-    }
-  }
-  is_convex = 1;
-  return;
 }
 
 /* ------------------ SetupMeshWalls ------------------------ */
@@ -1929,155 +1900,6 @@ void *SetupAllIsosurfaces(void *arg){
     SetupIsosurface(isoi);
   }
   THREAD_EXIT(isosurface_threads);
-}
-/* ------------------ GetViewPointPtr ------------------------ */
-
-char *GetViewPointPtr(char **viewpoint_list, int nviewpoint_list, char *viewpoint){
-  int i;
-
-  for(i = 0; i<nviewpoint_list; i++){
-    if(strcmp(viewpoint_list[i], viewpoint)==0)return viewpoint_list[i];
-  }
-  return NULL;
-}
-
-/* ------------------ GetViewPoints ------------------------ */
-
-int GetViewpoints(char *inifile, char ***viewpointlist_ptr){
-  FILE *stream;
-  char **viewpointlist;
-
-  if(inifile==NULL||strlen(inifile)==0)return 0;
-  stream = FOPEN(inifile, "r");
-  if(stream==NULL)return 0;
-
-  int nviewpoints = 0;
-  while(!feof(stream)){
-    char buffer[255];
-
-    CheckMemory;
-    if(fgets(buffer, 255, stream)==NULL)break;
-    if(Match(buffer, "VIEWPOINT5")==1||Match(buffer, "VIEWPOINT6")==1){
-      nviewpoints++;
-    }
-  }
-  if(nviewpoints==0){
-    fclose(stream);
-    return 0;
-  }
-
-  NewMemory((void **)&viewpointlist, nviewpoints*sizeof(char *));
-  *viewpointlist_ptr = viewpointlist;
-
-  rewind(stream);
-
-  nviewpoints = 0;
-  while(!feof(stream)){
-    char buffer[255], *buffptr;
-
-    CheckMemory;
-    if(fgets(buffer, 255, stream)==NULL)break;
-    if(Match(buffer, "VIEWPOINT5")==1||Match(buffer, "VIEWPOINT6")==1){
-      int nskip, i;
-
-      nskip = 11;
-      if(Match(buffer, "VIEWPOINT6")==1)nskip = 12;
-      for(i = 0; i<nskip; i++){
-        if(fgets(buffer, 255, stream)==NULL)break;
-      }
-      if(fgets(buffer, 255, stream)==NULL)break;
-      buffptr = GetCharPtr(buffer);
-      if(buffptr!=NULL){
-        viewpointlist[nviewpoints++] = buffptr;
-      }
-    }
-  }
-  fclose(stream);
-  return nviewpoints;
-}
-
-/* ------------------ GetAllViewPoints ------------------------ */
-
-int GetAllViewPoints(char *casenameini, char ***all_viewpoints_ptr){
-  int n1 = 0, nall_viewpoints = 0;
-  char **vp1 = NULL, **all_viewpoints = NULL;
-  int i;
-#define NDEFAULT_VIEWS 1
-  char *default_views[NDEFAULT_VIEWS] = {"external"};
-
-  n1 = GetViewpoints(casenameini, &vp1);
-  nall_viewpoints = 7+n1;
-  NewMemory((void **)&all_viewpoints, nall_viewpoints*sizeof(char *));
-
-  nall_viewpoints = 0;
-  for(i = 0; i<NDEFAULT_VIEWS; i++){
-    char *viewptr;
-
-    if(GetViewPointPtr(all_viewpoints, nall_viewpoints, default_views[i])==NULL){
-      viewptr = GetCharPtr(default_views[i]);
-      if(viewptr!=NULL){
-        all_viewpoints[nall_viewpoints++] = viewptr;
-      }
-    }
-  }
-  for(i = 0; i<n1; i++){
-    if(GetViewPointPtr(all_viewpoints, nall_viewpoints, vp1[i])==NULL){
-      all_viewpoints[nall_viewpoints] = vp1[i];
-      nall_viewpoints++;
-    }
-  }
-  *all_viewpoints_ptr = all_viewpoints;
-  return nall_viewpoints;
-}
-/* ------------------ GenerateViewpointMenu ------------------------ */
-
-void GenerateViewpointMenu(void){
-  char viewpiontemenu_filename[256];
-  FILE *stream = NULL;
-  int i;
-  char cform1[20], cform2[20];
-  char **all_viewpoints;
-  int nviewpoints;
-  char casenameini[256];
-
-  strcpy(viewpiontemenu_filename, "");
-  char *smokeview_scratchdir = GetUserConfigDir();
-  if(smokeview_scratchdir!=NULL){
-    strcat(viewpiontemenu_filename, smokeview_scratchdir);
-    strcat(viewpiontemenu_filename, dirseparator);
-  }
-  FREEMEMORY(smokeview_scratchdir);
-  strcat(viewpiontemenu_filename, global_scase.fdsprefix);
-  strcat(viewpiontemenu_filename, ".viewpoints");
-  strcpy(casenameini, global_scase.fdsprefix);
-  strcat(casenameini, ".ini");
-
-  nviewpoints = GetAllViewPoints(casenameini, &all_viewpoints);
-  if(nviewpoints==0)return;
-
-  // if we can't write out to the viewpoint menu file then abort
-  stream = FOPEN(viewpiontemenu_filename, "w");
-  if(stream==NULL)return;
-
-  int max1 = 5;
-  int max2 = 20;
-  sprintf(cform1, "%s%i.%is", "%", max1, max1);/* %20.20s*/
-  sprintf(cform2, "%s-%i.%is", "%", max2, max2);
-
-  char format[80];
-  sprintf(format, "%s, %s\n", cform1, cform2);
-
-  int count = 1;
-  fprintf(stream, "\n");
-  fprintf(stream, format, "index", "viewpoint");
-  fprintf(stream, format, "d", "delete");
-  for(i = 0; i<nviewpoints; i++){
-    char index[20];
-
-    sprintf(index, "%i", count++);
-    fprintf(stream, format, index, all_viewpoints[i]);
-  }
-  fclose(stream);
 }
 
 /* ------------------ UpdateEvents ------------------------ */
@@ -2275,68 +2097,6 @@ void *ReadKeyboard(void *arg){
   THREAD_EXIT(readkeyboard_threads);
 }
 #endif
-
-/* ------------------ CheckFiles ------------------------ */
-
-void *CheckFiles(void *arg){
-  int i;
-
-  ThreadLock(checkfiles_threads);
-  global_scase.have_compressed_files = 0;
-  ThreadUnlock(checkfiles_threads);
-  for(i = 0; i < global_scase.npatchinfo; i++){
-    patchdata *patchi;
-    int have_file;
-
-    patchi = global_scase.patchinfo + i;
-    have_file = FileExistsCaseDir(&global_scase, patchi->comp_file);
-    ThreadLock(checkfiles_threads);
-    if(have_file == YES){
-      patchi->compression_type_temp = COMPRESSED_ZLIB;
-      global_scase.have_compressed_files = 1;
-    }
-    ThreadUnlock(checkfiles_threads);
-  }
-  for(i = 0; i < global_scase.smoke3dcoll.nsmoke3dinfo; i++){
-    smoke3ddata *smoke3di;
-    int have_file;
-
-    smoke3di = global_scase.smoke3dcoll.smoke3dinfo + i;
-    have_file = FileExistsCaseDir(&global_scase, smoke3di->comp_file);
-    ThreadLock(checkfiles_threads);
-    if(have_file == YES){
-      smoke3di->compression_type_temp = COMPRESSED_ZLIB;
-      global_scase.have_compressed_files = 1;
-    }
-    ThreadUnlock(checkfiles_threads);
-  }
-  if(global_scase.have_compressed_files == 0){
-    THREAD_EXIT(checkfiles_threads);
-  }
-  ThreadLock(checkfiles_threads);
-  for(i = 0; i < global_scase.npatchinfo; i++){
-    patchdata *patchi;
-
-    patchi = global_scase.patchinfo + i;
-    if(patchi->compression_type_temp == COMPRESSED_ZLIB){
-      patchi->compression_type = COMPRESSED_ZLIB;
-      patchi->file = patchi->comp_file;
-    }
-  }
-  for(i = 0; i < global_scase.smoke3dcoll.nsmoke3dinfo; i++){
-    smoke3ddata *smoke3di;
-
-    smoke3di = global_scase.smoke3dcoll.smoke3dinfo + i;
-    if(smoke3di->compression_type_temp == COMPRESSED_ZLIB){
-      smoke3di->file = smoke3di->comp_file;
-      smoke3di->is_zlib = 1;
-      smoke3di->compression_type = COMPRESSED_ZLIB;
-    }
-  }
-  updatemenu = 1;
-  ThreadUnlock(checkfiles_threads);
-  THREAD_EXIT(checkfiles_threads);
-}
 
 /* ------------------ InitMeshBlockages ------------------------ */
 
@@ -2606,7 +2366,7 @@ void InitPatchMenuInfo(void){
 /// @brief Finish setting global variables after an SMV file has been parsed.
 /// This should be called after @ref ReadSMV_Parse.
 /// @return zero on success, nonzero on failure.
-int ReadSMV_Configure(){
+int ReadSMV_Configure(void){
   int i;
   float wrapup_time;
   float timer_readsmv;
@@ -2676,13 +2436,6 @@ int ReadSMV_Configure(){
   FREEMEMORY(camera_last);
   NewMemory((void **)&camera_last,sizeof(cameradata));
 
-  INIT_PRINT_TIMER(fdsrunning_timer);
-  char *stepcsv_filename = CasePathStepCsv(&global_scase);
-  last_size_for_slice = GetFileSizeSMV(stepcsv_filename); // used by IsFDSRunning
-  FREEMEMORY(stepcsv_filename);
-  last_size_for_boundary = last_size_for_slice;
-  PRINT_TIMER(fdsrunning_timer, "filesize_timer");   // if file size changes then assume fds is running
-
   have_obsts = 0;
   for(i=0; i<global_scase.meshescoll.nmeshes; i++){
     meshdata *meshi;
@@ -2694,9 +2447,6 @@ int ReadSMV_Configure(){
     }
   }
 
-  ThreadInit(&checkfiles_threads, n_checkfiles_threads, use_checkfiles_threads, serial_override, CheckFiles);
-  ThreadRun(checkfiles_threads);
-  PRINT_TIMER(timer_readsmv, "CheckFiles");
   CheckMemory;
   UpdateIsoColors();
   PRINT_TIMER(timer_readsmv, "UpdateIsoColors");
@@ -2844,13 +2594,8 @@ int ReadSMV_Configure(){
   GetSliceParmInfo(&sliceparminfo);
   PRINT_TIMER(timer_readsmv, "GetSliceParmInfo");
 
-  GenerateSliceMenu(generate_info_from_commandline);
+  GenerateSliceMenu();
   PRINT_TIMER(timer_readsmv, "GenerateSliceMenu");
-
-  if(generate_info_from_commandline==1){
-    GenerateViewpointMenu();
-    SMV_EXIT(0);
-  }
 
   GetBoundaryParams();
   PRINT_TIMER(timer_readsmv, "GetBoundaryParams");
@@ -2874,12 +2619,6 @@ int ReadSMV_Configure(){
     }
   }
 
-#ifdef pp_GETMESH
-  scenedata *InitSceneInfo(void);
-  INIT_PRINT_TIMER(timer_sceneinfo);
-  sceneinfo = InitSceneInfo();
-  PRINT_TIMER(timer_sceneinfo, "sceneinfo");
-#endif
 
   START_TIMER(timer_readsmv);
 
@@ -3974,7 +3713,7 @@ static int ReadIni2(const char *inifile){
       fgets(buffer, 255, stream);
       sscanf(buffer, "%f %f %f", dc, dc + 1, dc + 2);
       dc[3] = 1.0;
-      direction_color_ptr = GetColorPtr(&global_scase, direction_color);
+      GetColorPtr(&global_scase, direction_color);
       GetSliceParmInfo(&sliceparminfo);
       UpdateSliceMenuShow(&sliceparminfo);
       continue;
@@ -4154,7 +3893,6 @@ static int ReadIni2(const char *inifile){
         treecolor[i] = CLAMP(treecolor[i], 0.0, 1.0);
         treecolor_uc[i] = 255 * treecolor[i];
         treecharcolor[i] = CLAMP(treecharcolor[i], 0.0, 1.0);
-        treecharcolor_uc[i] = 255 * treecharcolor[i];
         trunccolor[i] = CLAMP(trunccolor[i], 0.0, 1.0);
         trunccolor_uc[i] = 255 * trunccolor[i];
       }
@@ -4162,7 +3900,6 @@ static int ReadIni2(const char *inifile){
       treecharcolor[3] = 1.0;
       trunccolor[3] = 1.0;
       treecolor_uc[3] = 255;
-      treecharcolor_uc[3] = 255;
       trunccolor_uc[3] = 255;
       continue;
     }
@@ -5303,8 +5040,6 @@ static int ReadIni2(const char *inifile){
       if(zoomindex<0)zoomindex = ZOOMINDEX_ONE;
       if(zoomindex>MAX_ZOOMS+1)zoomindex = ZOOMINDEX_ONE;
       zooms[zoomindex] = zoom;
-      zoomini = zoom;
-      updatezoomini = 1;
       ZoomMenu(zoomindex);
       continue;
     }
@@ -7015,23 +6750,23 @@ static int ReadIni2(const char *inifile){
 
 /* ------------------ ReadIni ------------------------ */
 
-int ReadIni(char *inifile){
-  static int read_startup_ini = 1;
+static int ReadExplicitIni(const char *inifile){
+  if(inifile == NULL)return 0;
 
-  // Read global startup settings, then case settings and explicit overrides.
+  int return_code = ReadIni2(inifile);
+  if(return_code == 0 && readini_output == 1 && verbose_output == 1){
+    PRINTF("- complete\n");
+  }
+  if(return_code == 1 || return_code == 2){
+    fprintf(stderr,"*** Error: Unable to read %s\n",inifile);
+  }
+  return return_code;
+}
+
+static int ReadIniFiles(const char *startup_ini, const char *override_ini){
   global_scase.ntickinfo=global_scase.ntickinfo_smv;
 
-  if(read_startup_ini == 1){
-    char *smokeviewini_filename = GetSmokeviewIniPath();
-
-    read_startup_ini = 0;
-    if(smokeviewini_filename != NULL){
-      int return_code = ReadIni2(smokeviewini_filename);
-
-      FREEMEMORY(smokeviewini_filename);
-      if(return_code == 2)return 2;
-    }
-  }
+  if(ReadExplicitIni(startup_ini) == 2)return 2;
 
   // Read "${fdsprefix}.ini" from the current directory
   char *caseini_filename = CasePathCaseIni(&global_scase);
@@ -7059,25 +6794,8 @@ int ReadIni(char *inifile){
   }
   FREEMEMORY(caseini_filename);
 
-  // Read file specified in the SSF script
-  if(inifile!=NULL){
-    int return_code;
-
-    return_code = ReadIni2(inifile);
-    if(return_code == 0 && readini_output==1){
-      if(verbose_output==1)PRINTF("- complete\n");
-    }
-
-    if(return_code==1||return_code==2){
-      if(inifile==NULL){
-        fprintf(stderr,"*** Error: Unable to read .ini file\n");
-      }
-      else{
-        fprintf(stderr,"*** Error: Unable to read %s\n",inifile);
-      }
-    }
-    if(return_code==2)return 2;
-
+  if(ReadExplicitIni(override_ini) == 2)return 2;
+  if(startup_ini != NULL || override_ini != NULL){
     UpdateRGBColors(colorbar_select_index);
   }
 
@@ -7094,6 +6812,14 @@ int ReadIni(char *inifile){
   updatezoommenu=1;
   GetSliceParams2();
   return 0;
+}
+
+int ReadIni(char *inifile){
+  return ReadIniFiles(NULL, inifile);
+}
+
+int ReadStartupIni(const char *inifile){
+  return ReadIniFiles(inifile, NULL);
 }
 
 /* ------------------ OutputViewpoints ------------------------ */
